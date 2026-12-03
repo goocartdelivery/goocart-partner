@@ -9,18 +9,24 @@ import { colors, radius, spacing, typography } from "@/theme";
 import { useAuthStore } from "@/store/useAuthStore";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MOBILE_RE = /^[6-9]\d{9}$/;
 
-// No self-signup: an admin creates every Delivery Partner App account, with
-// a password. Sign-in is email + that password.
+type Mode = "otp" | "password";
+
+// No self-signup: an admin creates every Delivery Partner App account.
+// Partners can sign in with phone OTP (MSG91) or email + password.
 export default function LoginScreen() {
+  const [mode, setMode] = useState<Mode>("otp");
   const [email, setEmail] = useState("");
+  const [otpPhone, setOtpPhone] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const signIn = useAuthStore((s) => s.signIn);
+  const requestOtp = useAuthStore((s) => s.requestOtp);
 
-  const submit = async () => {
+  const submitPassword = async () => {
     setError("");
     if (!EMAIL_RE.test(email.trim()) || !password) {
       setError("Enter your email and password.");
@@ -37,6 +43,29 @@ export default function LoginScreen() {
     }
   };
 
+  const submitOtp = async () => {
+    setError("");
+    const phone = otpPhone.trim();
+    if (!MOBILE_RE.test(phone)) {
+      setError("Enter a valid 10-digit mobile number.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await requestOtp(phone);
+      if (res.invisibleVerified) {
+        await useAuthStore.getState().verifyOtp(phone, "");
+        router.replace("/(tabs)/home");
+        return;
+      }
+      router.push({ pathname: "/otp-verify", params: { phone } });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not send verification code.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.flex}>
@@ -45,13 +74,42 @@ export default function LoginScreen() {
 
           <View style={styles.hero}>
             <Text style={typography.h1}>Delivery partner sign in</Text>
-            <Text style={styles.copy}>Sign in with the account your admin set up for you.</Text>
+            <Text style={styles.copy}>
+              {mode === "otp"
+                ? "Sign in with the mobile number on your partner account."
+                : "Sign in with the account your admin set up for you."}
+            </Text>
           </View>
 
-          <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-          <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry />
+          {mode === "otp" ? (
+            <>
+              <Field
+                label="Mobile number"
+                value={otpPhone}
+                onChangeText={(t) => setOtpPhone(t.replace(/[^\d]/g, "").slice(0, 10))}
+                keyboardType="number-pad"
+                autoCapitalize="none"
+              />
+              <Pressable style={styles.switch} onPress={() => { setMode("password"); setError(""); }}>
+                <Text style={styles.switchText}>Use email / password instead</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+              <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry />
+              <Pressable style={styles.switch} onPress={() => { setMode("otp"); setError(""); }}>
+                <Text style={styles.switchText}>← Back to phone OTP login</Text>
+              </Pressable>
+            </>
+          )}
+
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <PrimaryButton label={busy ? "Please wait…" : "Sign in"} onPress={() => void submit()} disabled={busy} />
+          <PrimaryButton
+            label={busy ? "Please wait…" : mode === "otp" ? "Send OTP" : "Sign in"}
+            onPress={() => void (mode === "otp" ? submitOtp() : submitPassword())}
+            disabled={busy}
+          />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

@@ -1,9 +1,17 @@
 import { create } from "zustand";
-import { apiPost, markAuthReady, setAuthToken } from "@/services/apiClient";
+import { ApiError, apiPost, apiPostWithToken, markAuthReady, setAuthToken } from "@/services/apiClient";
 import { stopLocationTracking } from "@/services/LocationTracker";
 import { disconnectSocket } from "@/services/socket";
 import { registerForPushNotifications, unregisterPushToken } from "@/services/PushService";
 import { clearLegacyUser, clearToken, migrateLegacyToken, readLegacyUser, readToken, writeLegacyUser, writeToken } from "@/services/SessionStorage";
+import {
+  clearPendingMsg91Otp,
+  confirmMsg91Otp,
+  getPendingMsg91Phone,
+  normalizeMsg91Phone,
+  retryMsg91Otp,
+  sendMsg91Otp,
+} from "@/services/msg91Auth";
 import { useOrdersStore } from "@/store/useOrdersStore";
 import { PartnerUser } from "@/types";
 
@@ -14,6 +22,8 @@ type AuthState = {
   hydrate: () => Promise<void>;
   /** Every partner account (admin-created) signs in with the password admin set for them. */
   signIn: (email: string, password: string) => Promise<void>;
+  requestOtp: (phone: string) => Promise<{ delivered: boolean; message: string; invisibleVerified?: boolean }>;
+  verifyOtp: (phone: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -53,7 +63,43 @@ export const useAuthStore = create<AuthState>((set) => ({
     await persist(data, set);
   },
 
+  requestOtp: async (phone) => {
+    try {
+      const normalised = normalizeMsg91Phone(phone);
+      if (getPendingMsg91Phone() === normalised) {
+        try {
+          await retryMsg91Otp();
+          return { delivered: true, message: "Verification code resent via SMS" };
+        } catch {
+          // Fall through to a fresh send.
+        }
+      }
+      const result = await sendMsg91Otp(phone);
+      return {
+        delivered: result.delivered,
+        message: result.message,
+        invisibleVerified: Boolean(result.invisibleVerified),
+      };
+    } catch (e) {
+      if (e instanceof ApiError) throw new Error(e.message);
+      throw e;
+    }
+  },
+
+  verifyOtp: async (_phone, code) => {
+    try {
+      const { accessToken } = await confirmMsg91Otp(code);
+      const data = await apiPostWithToken<TokenResponse>("/api/v1/auth/msg91", accessToken, { app: "partner" });
+      clearPendingMsg91Otp();
+      await persist(data, set);
+    } catch (e) {
+      if (e instanceof ApiError) throw new Error(e.message);
+      throw e;
+    }
+  },
+
   logout: async () => {
+    clearPendingMsg91Otp();
     await unregisterPushToken();
     stopLocationTracking();
     disconnectSocket();

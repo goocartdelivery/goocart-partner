@@ -82,3 +82,12 @@ export function apiGet<T>(path: string, params?: Record<string, string | number 
 export function apiPost<T>(path: string, body?: unknown): Promise<T> {
   return request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
 }
+
+/** POST with an explicit bearer token (MSG91 access-token exchange). */
+export function apiPostWithToken<T>(path: string, bearerToken: string, body?: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { authorization: `Bearer ${bearerToken}` },
+  });
+}
