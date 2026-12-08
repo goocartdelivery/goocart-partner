@@ -20,14 +20,20 @@ function resolveProductionUrl(explicit?: string): { url: string; error: string |
 
   try {
     const parsed = new URL(candidate);
-    if (parsed.protocol !== "https:") {
-      throw new Error("not a public HTTPS endpoint");
+    // Prefer HTTPS in production. Allow explicit http:// (e.g. temporary EC2 IP)
+    // when EXPO_PUBLIC_API_URL is set at build time — Android also needs
+    // usesCleartextTraffic for that case.
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      throw new Error("unsupported protocol");
+    }
+    if (!explicit && parsed.protocol !== "https:") {
+      throw new Error("default production URL must be HTTPS");
     }
   } catch {
     return {
       url: "",
       error:
-        "The release backend must be a public HTTPS URL. Set EXPO_PUBLIC_API_URL and rebuild.",
+        "Set EXPO_PUBLIC_API_URL to a valid http(s) backend URL and rebuild.",
     };
   }
 
