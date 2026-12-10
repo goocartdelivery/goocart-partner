@@ -93,38 +93,39 @@ export default function HomeScreen() {
     [serviceJobs, user],
   );
   const servicePool = useMemo(() => serviceJobs.filter((job) => !job.partnerId && job.status === "READY_FOR_PICKUP"), [serviceJobs]);
+  const activeTaskId = activeTask?.id ?? null;
+  const activeServiceJobId = activeServiceJob?.id ?? null;
 
-  // GPS tracking disabled for local testing — location is set via API instead.
-  // const trackingActiveTaskId = useRef<string | null>(null);
-  // useEffect(() => {
-  //   const activeId = activeTask?.id ?? activeServiceJob?.id ?? null;
-  //   if (activeId) {
-  //     if (trackingActiveTaskId.current !== activeId) {
-  //       trackingActiveTaskId.current = activeId;
-  //       void startLocationTracking().then((result) => {
-  //         if (!result.ok) Alert.alert("Location needed", result.reason ?? "Enable location to continue this job.");
-  //       });
-  //     }
-  //   } else if (trackingActiveTaskId.current) {
-  //     trackingActiveTaskId.current = null;
-  //     stopLocationTracking();
-  //     // Resume idle tracking if still online.
-  //     if (online) void startIdleTracking();
-  //   }
-  //   return () => {
-  //     if (!activeId) stopLocationTracking();
-  //   };
-  // }, [activeTask, activeServiceJob, online]);
+  const trackingActiveTaskId = useRef<string | null>(null);
+  useEffect(() => {
+    const activeId = activeTaskId ?? activeServiceJobId;
+    if (activeId) {
+      if (trackingActiveTaskId.current !== activeId) {
+        trackingActiveTaskId.current = activeId;
+        void startLocationTracking().then((result) => {
+          if (!result.ok) Alert.alert("Location needed", result.reason ?? "Enable location to continue this job.");
+        });
+      }
+    } else if (trackingActiveTaskId.current) {
+      trackingActiveTaskId.current = null;
+      stopLocationTracking();
+      if (online) void startIdleTracking();
+    }
+    return () => {
+      if (!activeId) stopLocationTracking();
+    };
+  }, [activeTaskId, activeServiceJobId, online]);
 
-  // GPS tracking disabled for local testing — location is set via API instead.
-  // useEffect(() => {
-  //   if (online && !activeTask && !activeServiceJob) {
-  //     void startIdleTracking();
-  //   } else {
-  //     stopIdleTracking();
-  //   }
-  //   return () => { stopIdleTracking(); };
-  // }, [online, activeTask, activeServiceJob]);
+  useEffect(() => {
+    if (online && !activeTask && !activeServiceJob) {
+      void startIdleTracking().then((result) => {
+        if (!result.ok) Alert.alert("Location needed", result.reason ?? "Enable location to receive nearby delivery offers.");
+      });
+    } else {
+      stopIdleTracking();
+    }
+    return () => { stopIdleTracking(); };
+  }, [online, activeTaskId, activeServiceJobId]);
 
   const toggleOnline = async () => {
     try {
