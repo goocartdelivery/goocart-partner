@@ -12,7 +12,7 @@ import Constants from "expo-constants";
 // If neither works we surface `apiConfigError` and let the UI show a clear
 // message. Throwing here would crash the app before it can render anything.
 
-const PRODUCTION_API_URL = "https://api.yetrixtechnologies.com";
+const PRODUCTION_API_URL = "https://api.goocartindia.com";
 const DEV_BACKEND_PORT = 3001;
 
 function resolveProductionUrl(explicit?: string): { url: string; error: string | null } {
