@@ -187,6 +187,7 @@ export default function TaskDetailScreen() {
 
             <View style={styles.card}>
               <Text style={typography.eyebrow}>ORDER</Text>
+              <Text style={styles.copy}>Customer ETA: {order.liveEtaMinutes ?? order.estimatedDeliveryMinutes} min{typeof order.remainingDistanceKm === "number" ? ` · ${order.remainingDistanceKm.toFixed(1)} km remaining` : ""}</Text>
               {order.items.map((item) => (
                 <Text key={item.lineId} style={styles.copy}>
                   {item.quantity} × {item.name}
