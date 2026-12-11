@@ -6,14 +6,14 @@ Expo (React Native) app for delivery partners (drivers / riders) on the Goocart 
 
 - Node.js 22+ recommended
 - Expo CLI / EAS for device builds
-- Running Goocart API (`goocart-server`)
+- Network access to the Goocart production API (or a local API override)
 
 ## Setup
 
 ```bash
 npm ci
 cp .env.example .env
-# Set EXPO_PUBLIC_API_URL for release builds (HTTPS)
+# EXPO_PUBLIC_API_URL defaults to the production API; change it for local API work.
 npx expo start
 ```
 
@@ -21,7 +21,7 @@ npx expo start
 
 | Variable | Purpose |
 |----------|---------|
-| `EXPO_PUBLIC_API_URL` | Backend origin (required for standalone APK/AAB) |
+| `EXPO_PUBLIC_API_URL` | Backend origin; defaults to `https://api.goocartindia.com` |
 
 See `src/config/environment.ts` for resolution order. Use EAS (`eas.json`) for cloud builds.
 
