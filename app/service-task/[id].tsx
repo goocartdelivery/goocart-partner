@@ -94,6 +94,7 @@ export default function ServiceTaskDetailScreen() {
   }
 
   const isRide = job.service === "Bike Taxi";
+  const partnerPayout = Number(job.details.partnerPayout ?? job.total);
   const isFinal = job.status === "DELIVERED" || job.status === "COMPLETED";
   const next = isRide ? RIDE_NEXT[job.status] : DELIVERY_NEXT[job.status];
   const awaitingOtp = isRide ? job.status === "IN_PROGRESS" : job.status === "IN_TRANSIT";
@@ -120,7 +121,7 @@ export default function ServiceTaskDetailScreen() {
             <View style={styles.card}>
               <Text style={typography.eyebrow}>JOB</Text>
               <Text style={typography.h3}>{job.vendorName}</Text>
-              <Text style={styles.copy}>{job.status.replaceAll("_", " ")} · ₹{job.total}</Text>
+              <Text style={styles.copy}>{job.status.replaceAll("_", " ")} · Your payout ₹{partnerPayout}</Text>
             </View>
 
             <View style={styles.card}>

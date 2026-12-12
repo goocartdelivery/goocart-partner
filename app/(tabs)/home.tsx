@@ -292,7 +292,7 @@ function ServiceJobCard({ job, busy, onAccept }: { job: ServiceJob; busy: boolea
       <View style={styles.cardRow}>
         <Icon name="time" size={14} color={colors.muted} />
         <Text style={styles.copy}>
-          {job.pickupDistanceKm !== null ? `${job.pickupDistanceKm} km away · ` : ""}Ready for pickup · ₹{job.total}
+          {job.pickupDistanceKm !== null ? `${job.pickupDistanceKm} km away · ` : ""}Ready for pickup · Your payout ₹{Number(job.details.partnerPayout ?? job.total)}
         </Text>
       </View>
       <PrimaryButton label={busy ? "Accepting…" : "Accept job"} onPress={onAccept} disabled={busy} />
