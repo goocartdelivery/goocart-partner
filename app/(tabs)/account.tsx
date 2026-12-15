@@ -18,6 +18,8 @@ type PartnerProfile = {
   photoUrl: string | null;
   partnerRating: number;
   partnerCompletedDeliveries: number;
+  deliveryPayoutPercent?: number;
+  settlementFrequency?: "PER_ORDER" | "DAILY" | "WEEKLY";
 };
 
 export default function AccountScreen() {
@@ -96,6 +98,16 @@ export default function AccountScreen() {
                 {profile.vehicleType}
                 {profile.vehicleNumber ? ` • ${profile.vehicleNumber}` : ""}
               </Text>
+            </View>
+          </View>
+        ) : null}
+
+        {profile ? (
+          <View style={styles.card}>
+            <View style={{ flex: 1, gap: 5 }}>
+              <Text style={typography.captionStrong}>Delivery earnings</Text>
+              <Text style={styles.copy}>{profile.deliveryPayoutPercent ?? 90}% of each delivery fee</Text>
+              <Text style={styles.copy}>Settlement schedule: {({ PER_ORDER: "Per order", DAILY: "Daily", WEEKLY: "Weekly" } as const)[profile.settlementFrequency ?? "WEEKLY"]}</Text>
             </View>
           </View>
         ) : null}

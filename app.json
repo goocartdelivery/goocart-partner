@@ -2,7 +2,7 @@
   "expo": {
     "name": "Goocart Delivery Partner",
     "slug": "goocart-delivery",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "goocartdelivery",
@@ -12,12 +12,13 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.goocart.delivery",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Goocart Delivery Partner shares your live location with the customer and admin while you have an active delivery, so they can track your progress."
+        "NSLocationWhenInUseUsageDescription": "Goocart Delivery Partner uses your location while you are online to find nearby jobs and share progress with customers.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Goocart Delivery Partner shares your location while you are online, including when your screen is locked, so dispatch can find you and customers can follow active jobs."
       }
     },
     "android": {
       "package": "com.goocart.delivery",
-      "versionCode": 2,
+      "versionCode": 6,
       "adaptiveIcon": {
         "backgroundColor": "#FF6B35",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -28,7 +29,15 @@
       "permissions": [
         "INTERNET",
         "ACCESS_FINE_LOCATION",
-        "ACCESS_COARSE_LOCATION"
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_LOCATION"
       ]
     },
     "web": {
@@ -49,7 +58,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Goocart Delivery Partner shares your live location with the customer and admin while you have an active delivery."
+          "locationWhenInUsePermission": "Goocart Delivery Partner uses your location while you are online to find nearby jobs and share progress with customers.",
+          "locationAlwaysAndWhenInUsePermission": "Goocart Delivery Partner shares your location while you are online, including when your screen is locked, so dispatch can find you and customers can follow active jobs.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "isIosBackgroundLocationEnabled": true
         }
       ],
       "expo-notifications",
@@ -71,8 +84,9 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "5c4a8a1d-328e-4ac9-ba10-a7ac6b729a30"
+        "projectId": "07802af0-2264-4ff4-9945-91f907fd69fd"
       }
-}
+    },
+    "owner": "goocartdelivery"
   }
 }

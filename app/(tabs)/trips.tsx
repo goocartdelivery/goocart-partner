@@ -6,8 +6,11 @@ import { Icon } from "@/components/Icon";
 import { colors, radius, spacing, typography } from "@/theme";
 import { apiGet } from "@/services/apiClient";
 
-type EarningsEntry = { orderNumber: string; amount: number; at: string };
-type Earnings = { totalDeliveries: number; totalEarnings: number; history: EarningsEntry[] };
+type EarningsEntry = { orderNumber: string; amount: number; paid?: number; pending?: number; deliveryFee?: number; payoutPercent?: number; at: string };
+type EarningsPayment = { id: string; amount: number; frequency: string; paymentMethod: string; paymentReference?: string | null; notes?: string | null; paidAt: string; deliveries: number };
+type Earnings = { totalDeliveries: number; totalEarnings: number; totalPaid?: number; totalPending?: number; dailyEarnings?: number; weeklyEarnings?: number; history: EarningsEntry[]; payments?: EarningsPayment[] };
+
+const money = (amount: number | undefined) => `₹${Math.round(Number(amount) || 0).toLocaleString("en-IN")}`;
 
 // Pulls from /api/v1/partner/earnings, which already merges completed food
 // deliveries and service jobs (rides, parcels, grocery/mart) into one
@@ -45,8 +48,24 @@ export default function TripsScreen() {
       {data ? (
         <View style={styles.summaryRow}>
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryLabel}>TOTAL EARNINGS</Text>
-            <Text style={styles.summaryValue}>₹{data.totalEarnings}</Text>
+            <Text style={styles.summaryLabel}>TODAY</Text>
+            <Text style={styles.summaryValue}>{money(data.dailyEarnings)}</Text>
+          </View>
+          <View style={styles.summaryCard}>
+            <Text style={styles.summaryLabel}>THIS WEEK</Text>
+            <Text style={styles.summaryValue}>{money(data.weeklyEarnings)}</Text>
+          </View>
+          <View style={styles.summaryCard}>
+            <Text style={styles.summaryLabel}>TOTAL EARNED</Text>
+            <Text style={styles.summaryValue}>{money(data.totalEarnings)}</Text>
+          </View>
+          <View style={styles.summaryCard}>
+            <Text style={styles.summaryLabel}>PAID BY ADMIN</Text>
+            <Text style={styles.summaryValue}>{money(data.totalPaid)}</Text>
+          </View>
+          <View style={styles.summaryCard}>
+            <Text style={styles.summaryLabel}>PAYMENT DUE</Text>
+            <Text style={styles.summaryValue}>{money(data.totalPending)}</Text>
           </View>
           <View style={styles.summaryCard}>
             <Text style={styles.summaryLabel}>COMPLETED</Text>
@@ -60,6 +79,19 @@ export default function TripsScreen() {
         keyExtractor={(row, index) => `${row.orderNumber}-${index}`}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />}
+        ListHeaderComponent={data?.payments?.length ? <View style={styles.paymentSection}>
+          <Text style={typography.h3}>Recent payments from Admin</Text>
+          {data.payments.slice(0, 5).map((payment) => <View key={payment.id} style={styles.paymentRow}>
+            <View style={styles.paymentIcon}><Icon name="checkCircle" size={17} color={colors.success} /></View>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={typography.bodyStrong}>{money(payment.amount)} paid</Text>
+              <Text style={styles.copy}>{payment.frequency.replaceAll("_", " ")} · {new Date(payment.paidAt).toLocaleDateString()}</Text>
+              {payment.paymentMethod || payment.paymentReference ? <Text style={styles.copy}>{[payment.paymentMethod, payment.paymentReference].filter(Boolean).join(" · ")}</Text> : null}
+              {payment.notes ? <Text style={styles.copy}>{payment.notes}</Text> : null}
+            </View>
+            <Text style={styles.copy}>{payment.deliveries} trips</Text>
+          </View>)}
+        </View> : null}
         ListEmptyComponent={!loading ? <EmptyState icon="trips" title="No completed trips yet" copy="Deliveries and rides you complete will show up here." /> : null}
         renderItem={({ item }) => <TripRow entry={item} />}
         ItemSeparatorComponent={() => <View style={{ height: spacing.md }} />}
@@ -78,9 +110,10 @@ function TripRow({ entry }: { entry: EarningsEntry }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={typography.h3}>{entry.orderNumber}</Text>
-          <Text style={styles.copy}>{new Date(entry.at).toLocaleString()}</Text>
+          <Text style={styles.copy}>{new Date(entry.at).toLocaleString()} · {entry.payoutPercent ?? 90}% of {money(entry.deliveryFee)}</Text>
+          <Text style={styles.copy}>Paid {money(entry.paid)} · Due {money(entry.pending)}</Text>
         </View>
-        <Text style={typography.bodyStrong}>₹{entry.amount}</Text>
+        <Text style={typography.bodyStrong}>{money(entry.amount)}</Text>
       </View>
     </View>
   );
@@ -89,11 +122,14 @@ function TripRow({ entry }: { entry: EarningsEntry }) {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   header: { paddingHorizontal: spacing.xl, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface },
-  summaryRow: { flexDirection: "row", gap: spacing.md, padding: spacing.xl, paddingBottom: 0 },
-  summaryCard: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.lg, gap: 4 },
+  summaryRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md, padding: spacing.xl, paddingBottom: 0 },
+  summaryCard: { flexBasis: "47%", flexGrow: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.lg, gap: 4 },
   summaryLabel: { ...typography.caption, color: colors.muted, letterSpacing: 0.5 },
   summaryValue: { ...typography.h2 },
   content: { padding: spacing.xl, flexGrow: 1 },
+  paymentSection: { gap: spacing.sm, marginBottom: spacing.lg },
+  paymentRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md },
+  paymentIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.successMuted, alignItems: "center", justifyContent: "center" },
   card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.lg },
   cardRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   iconCircle: { width: 36, height: 36, borderRadius: radius.sm, backgroundColor: colors.successMuted, alignItems: "center", justifyContent: "center" },

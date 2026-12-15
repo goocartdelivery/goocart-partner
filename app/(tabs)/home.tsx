@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, RefreshControl, StyleSheet, Switch, Text, View } from "react-native";
+import { Alert, FlatList, Linking, RefreshControl, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { Brand } from "@/components/Brand";
@@ -10,6 +10,7 @@ import { colors, radius, spacing, typography } from "@/theme";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useOrdersStore } from "@/store/useOrdersStore";
 import { getSocket } from "@/services/socket";
+import { notifyNewDeliveryOffer, requestOfferNotificationPermission } from "@/services/PushService";
 import { startLocationTracking, stopLocationTracking, startIdleTracking, stopIdleTracking } from "@/services/LocationTracker";
 import { ApiError } from "@/services/apiClient";
 import { serviceJobService } from "@/services/ServiceJobService";
@@ -18,6 +19,14 @@ import { FoodOrder, ServiceJob } from "@/types";
 const POLL_INTERVAL_MS = 6000;
 const ACTIVE_STATUSES = ["DELIVERY_PARTNER_ASSIGNED", "GOING_TO_VENDOR", "ARRIVED_AT_VENDOR", "PICKED_UP", "ON_THE_WAY", "ARRIVED"];
 const ACTIVE_SERVICE_STATUSES = ["PARTNER_ASSIGNED", "ARRIVING", "IN_PROGRESS", "PICKED_UP", "IN_TRANSIT"];
+type UpcomingDelivery = {
+  orderId: string;
+  orderNumber?: string;
+  pickupName?: string;
+  pickupDistanceKm?: number;
+  etaToStoreMinutes?: number | null;
+  readyInMinutes?: number | null;
+};
 
 export default function HomeScreen() {
   const user = useAuthStore((s) => s.user);
@@ -27,6 +36,7 @@ export default function HomeScreen() {
   const [serviceJobs, setServiceJobs] = useState<ServiceJob[]>([]);
   const [serviceLoading, setServiceLoading] = useState(false);
   const [serviceError, setServiceError] = useState("");
+  const [upcomingDeliveries, setUpcomingDeliveries] = useState<UpcomingDelivery[]>([]);
 
   const refreshServiceJobs = useCallback(async () => {
     setServiceLoading(true);
@@ -61,11 +71,26 @@ export default function HomeScreen() {
     const socket = getSocket(token);
     if (!socket) return;
 
-    const onOffer = () => {
+    const onOffer = (payload?: { id?: string; orderId?: string; orderNumber?: string }) => {
+      void notifyNewDeliveryOffer(payload).catch((e) => console.log("[notification] Offer alert failed:", e));
       void refresh();
       void refreshServiceJobs();
     };
-    const onOfferClosed = (payload: { reason?: string }) => {
+    const onOrderUpdate = () => {
+      void refresh();
+      void refreshServiceJobs();
+    };
+    const onUpcoming = (payload: UpcomingDelivery) => {
+      if (payload?.orderId) {
+        setUpcomingDeliveries((current) => [payload, ...current.filter((item) => item.orderId !== payload.orderId)].slice(0, 5));
+      }
+      void refresh();
+    };
+    const onServiceJobAvailable = () => {
+      void refreshServiceJobs();
+    };
+    const onOfferClosed = (payload: { reason?: string; orderId?: string }) => {
+      if (payload?.orderId) setUpcomingDeliveries((current) => current.filter((item) => item.orderId !== payload.orderId));
       void refresh();
       if (payload?.reason === "ASSIGNED") {
         // Someone else won a job we were shown — the app just quietly drops
@@ -73,15 +98,24 @@ export default function HomeScreen() {
       }
     };
     socket.on("delivery:offer", onOffer);
+    socket.on("delivery:upcoming", onUpcoming);
+    socket.on("service:job_available", onServiceJobAvailable);
     socket.on("delivery:offer_closed", onOfferClosed);
-    socket.on("order:update", onOffer);
+    socket.on("order:update", onOrderUpdate);
 
     return () => {
       socket.off("delivery:offer", onOffer);
+      socket.off("delivery:upcoming", onUpcoming);
+      socket.off("service:job_available", onServiceJobAvailable);
       socket.off("delivery:offer_closed", onOfferClosed);
-      socket.off("order:update", onOffer);
+      socket.off("order:update", onOrderUpdate);
     };
   }, [token, refresh, refreshServiceJobs]);
+
+  useEffect(() => {
+    const readyOrderIds = new Set(orders.filter((order) => order.status === "READY_FOR_PICKUP").map((order) => order.id));
+    if (readyOrderIds.size) setUpcomingDeliveries((current) => current.filter((item) => !readyOrderIds.has(item.orderId)));
+  }, [orders]);
 
   const activeTask = useMemo(
     () => orders.find((o) => o.deliveryPartner?.id === user?.id && ACTIVE_STATUSES.includes(o.status)),
@@ -128,10 +162,23 @@ export default function HomeScreen() {
   }, [online, activeTaskId, activeServiceJobId]);
 
   const toggleOnline = async () => {
+    const goingOnline = !online;
     try {
-      await setOnline(!online);
-    } catch {
-      // Error is already surfaced via the store's `error` field.
+      if (goingOnline) await requestOfferNotificationPermission();
+      await setOnline(goingOnline);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Could not update your status.";
+      const showSettings = goingOnline && !(e instanceof ApiError);
+      Alert.alert(
+        goingOnline ? "Couldn’t go online" : "Couldn’t go offline",
+        message,
+        showSettings
+          ? [
+              { text: "Not now", style: "cancel" },
+              { text: "Open settings", onPress: () => void Linking.openSettings() },
+            ]
+          : [{ text: "OK" }],
+      );
     }
   };
 
@@ -212,7 +259,29 @@ export default function HomeScreen() {
           keyExtractor={(item) => (item.kind === "food" ? item.order.id : item.job.id)}
           contentContainerStyle={styles.content}
           refreshControl={<RefreshControl refreshing={loading || serviceLoading} onRefresh={() => { void refresh(); void refreshServiceJobs(); }} />}
-          ListHeaderComponent={pool.length || servicePool.length ? <Text style={typography.eyebrow}>AVAILABLE JOBS</Text> : null}
+          ListHeaderComponent={
+            <View style={styles.listHeader}>
+              {upcomingDeliveries.length ? (
+                <View style={styles.upcomingSection}>
+                  <Text style={typography.eyebrow}>PREPARING NEAR YOU</Text>
+                  {upcomingDeliveries.map((item) => (
+                    <View key={item.orderId} style={styles.upcomingCard}>
+                      <View style={styles.cardRow}>
+                        <Icon name="time" size={17} color={colors.primary} />
+                        <Text style={styles.upcomingTitle} numberOfLines={1}>{item.pickupName || "Nearby restaurant"}</Text>
+                      </View>
+                      <Text style={styles.copy}>
+                        {item.pickupDistanceKm != null ? `${item.pickupDistanceKm} km away` : "Nearby"}
+                        {item.readyInMinutes != null ? ` · Ready in about ${item.readyInMinutes} min` : " · Waiting for preparation"}
+                      </Text>
+                      <Text style={styles.upcomingNote}>The delivery offer will appear here when the order is ready.</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {pool.length || servicePool.length ? <Text style={typography.eyebrow}>AVAILABLE JOBS</Text> : null}
+            </View>
+          }
           ListEmptyComponent={
             <EmptyState icon="bike" title="No jobs right now" copy="New pickup-ready orders will show up here automatically." />
           }
@@ -292,7 +361,7 @@ function ServiceJobCard({ job, busy, onAccept }: { job: ServiceJob; busy: boolea
       <View style={styles.cardRow}>
         <Icon name="time" size={14} color={colors.muted} />
         <Text style={styles.copy}>
-          {job.pickupDistanceKm !== null ? `${job.pickupDistanceKm} km away · ` : ""}Ready for pickup · Your payout ₹{Number(job.details.partnerPayout ?? job.total)}
+          {job.pickupDistanceKm !== null ? `${job.pickupDistanceKm} km away · ` : ""}Ready for pickup · ₹{job.total}
         </Text>
       </View>
       <PrimaryButton label={busy ? "Accepting…" : "Accept job"} onPress={onAccept} disabled={busy} />
@@ -314,6 +383,11 @@ const styles = StyleSheet.create({
   },
   toggleRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   content: { padding: spacing.xl, gap: spacing.sm, flexGrow: 1 },
+  listHeader: { gap: spacing.md, marginBottom: spacing.md },
+  upcomingSection: { gap: spacing.sm },
+  upcomingCard: { backgroundColor: colors.primaryMuted, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.lg, gap: 5 },
+  upcomingTitle: { ...typography.bodyStrong, flex: 1 },
+  upcomingNote: { ...typography.caption, color: colors.muted },
   card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.lg, gap: 6 },
   cardRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   copy: { ...typography.body, color: colors.muted },

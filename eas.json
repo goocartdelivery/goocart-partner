@@ -7,7 +7,9 @@
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.goocartindia.com"
+        "EXPO_PUBLIC_API_URL": "https://api.goocartindia.com",
+        "EXPO_PUBLIC_MSG91_WIDGET_ID": "366c626a7174323531333034",
+        "EXPO_PUBLIC_MSG91_TOKEN_AUTH": "595835TsDtajLR6b116c19P1"
       },
       "android": {
         "buildType": "app-bundle"
@@ -17,7 +19,9 @@
   "distribution": "internal",
   "environment": "preview",
   "env": {
-    "EXPO_PUBLIC_API_URL": "https://api.goocartindia.com"
+    "EXPO_PUBLIC_API_URL": "https://api.goocartindia.com",
+    "EXPO_PUBLIC_MSG91_WIDGET_ID": "366c626a7174323531333034",
+    "EXPO_PUBLIC_MSG91_TOKEN_AUTH": "595835TsDtajLR6b116c19P1"
   },
   "android": {
     "buildType": "apk"

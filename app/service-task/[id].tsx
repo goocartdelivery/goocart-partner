@@ -55,6 +55,7 @@ export default function ServiceTaskDetailScreen() {
     setBusy(true);
     try {
       await serviceJobService.transition(id, to, otp);
+      setCode("");
       await load();
       if (to === "DELIVERED" || to === "COMPLETED") router.replace("/(tabs)/home");
     } catch (e) {
@@ -67,10 +68,18 @@ export default function ServiceTaskDetailScreen() {
   const complete = async () => {
     if (!job) return;
     if (code.trim().length !== 4) {
-      setError("Enter the 4-digit code from the customer.");
+      setError("Enter the 4-digit code the customer gives you.");
       return;
     }
     await advance(job.service === "Bike Taxi" ? "COMPLETED" : "DELIVERED", code.trim());
+  };
+
+  const verifyAndAdvance = async (to: ServiceJobStatus, prompt: string) => {
+    if (code.trim().length !== 4) {
+      setError(prompt);
+      return;
+    }
+    await advance(to, code.trim());
   };
 
   if (notFound && !job) {
@@ -94,10 +103,12 @@ export default function ServiceTaskDetailScreen() {
   }
 
   const isRide = job.service === "Bike Taxi";
-  const partnerPayout = Number(job.details.partnerPayout ?? job.total);
   const isFinal = job.status === "DELIVERED" || job.status === "COMPLETED";
   const next = isRide ? RIDE_NEXT[job.status] : DELIVERY_NEXT[job.status];
-  const awaitingOtp = isRide ? job.status === "IN_PROGRESS" : job.status === "IN_TRANSIT";
+  const awaitingPickupCode = !isRide && job.status === "PARTNER_ASSIGNED";
+  const awaitingStartCode = isRide && job.status === "ARRIVING";
+  const awaitingFinalCode = isRide ? job.status === "IN_PROGRESS" : job.status === "IN_TRANSIT";
+  const awaitingOtp = awaitingPickupCode || awaitingStartCode || awaitingFinalCode;
   const items = Array.isArray(job.details.items) ? job.details.items as Array<{ name?: string; quantity?: number; qty?: number }> : [];
   const phone = String(job.details.contactPhone ?? "");
   const address = job.details.address && typeof job.details.address === "object"
@@ -121,7 +132,7 @@ export default function ServiceTaskDetailScreen() {
             <View style={styles.card}>
               <Text style={typography.eyebrow}>JOB</Text>
               <Text style={typography.h3}>{job.vendorName}</Text>
-              <Text style={styles.copy}>{job.status.replaceAll("_", " ")} · Your payout ₹{partnerPayout}</Text>
+              <Text style={styles.copy}>{job.status.replaceAll("_", " ")} · ₹{job.total}</Text>
             </View>
 
             <View style={styles.card}>
@@ -148,19 +159,32 @@ export default function ServiceTaskDetailScreen() {
 
             {awaitingOtp ? (
               <View style={styles.card}>
-                <Text style={typography.eyebrow}>VERIFY CUSTOMER</Text>
-                <Text style={styles.copy}>Ask the customer for their 4-digit code to finish this job.</Text>
+                <Text style={typography.eyebrow}>{awaitingPickupCode ? "VERIFY PARCEL PICKUP" : awaitingStartCode ? "VERIFY RIDE START" : "VERIFY CUSTOMER"}</Text>
+                <Text style={styles.copy}>
+                  {awaitingPickupCode
+                    ? "Ask the sender for the 4-digit pickup code before taking the parcel."
+                    : awaitingStartCode
+                      ? "Ask the passenger for the 4-digit start code before beginning the ride."
+                      : "Ask the recipient for their 4-digit code to finish this job."}
+                </Text>
                 <TextInput
                   style={styles.otpInput}
                   value={code}
-                  onChangeText={setCode}
+                  onChangeText={(value) => setCode(value.replace(/[^0-9]/g, "").slice(0, 4))}
                   keyboardType="number-pad"
                   maxLength={4}
                   placeholder="0000"
                   placeholderTextColor={colors.muted}
                 />
                 {error ? <Text style={styles.error}>{error}</Text> : null}
-                <PrimaryButton label={busy ? "Please wait..." : isRide ? "Complete ride" : "Complete delivery"} onPress={() => void complete()} disabled={busy} />
+                <PrimaryButton
+                  label={busy ? "Please wait..." : awaitingPickupCode ? "Confirm parcel pickup" : awaitingStartCode ? "Start ride" : isRide ? "Complete ride" : "Complete delivery"}
+                  onPress={() => {
+                    if (awaitingFinalCode) void complete();
+                    else void verifyAndAdvance(awaitingPickupCode ? "PICKED_UP" : "IN_PROGRESS", "Enter the 4-digit code from the customer.");
+                  }}
+                  disabled={busy}
+                />
               </View>
             ) : next ? (
               <>

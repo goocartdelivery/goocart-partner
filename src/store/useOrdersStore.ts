@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { apiGet, apiPost } from "@/services/apiClient";
+import { captureAndSendOnlineLocation, stopLocationTracking, stopIdleTracking } from "@/services/LocationTracker";
 import { FoodOrder, FoodOrderStatus } from "@/types";
 
 type OrdersState = {
@@ -42,10 +43,24 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
   setOnline: async (value) => {
     set({ onlineBusy: true });
     try {
+      if (value) {
+        // GPS must be fresh and saved on the server before dispatch eligibility is enabled.
+        await captureAndSendOnlineLocation();
+      }
       const data = await apiPost<{ online: boolean }>("/api/v1/partner/online", { value });
+      if (!value) {
+        stopLocationTracking();
+        stopIdleTracking();
+      }
       set({ online: data.online, onlineBusy: false });
     } catch (e) {
-      set({ onlineBusy: false, error: e instanceof Error ? e.message : "Could not update your status" });
+      if (value) {
+        // Best-effort rollback in case the server accepted the online request but the response was lost.
+        await apiPost("/api/v1/partner/online", { value: false }).catch(() => undefined);
+        stopLocationTracking();
+        stopIdleTracking();
+      }
+      set({ online: value ? false : get().online, onlineBusy: false, error: e instanceof Error ? e.message : "Could not update your status" });
       throw e;
     }
   },
@@ -80,5 +95,9 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
     return data.order;
   },
 
-  clear: () => set({ orders: [], error: null }),
+  clear: () => {
+    stopLocationTracking();
+    stopIdleTracking();
+    set({ orders: [], error: null, online: false });
+  },
 }));

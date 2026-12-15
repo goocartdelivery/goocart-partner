@@ -8,6 +8,23 @@ import { apiPost } from "@/services/apiClient";
 
 const LAST_TOKEN_KEY = "goocart.partner.push.token.v1";
 const APP_TYPE = "partner";
+const announcedOfferIds = new Set<string>();
+
+/** Request browser notification access from the user's explicit Online tap. */
+export async function requestOfferNotificationPermission(): Promise<void> {
+  try {
+    if (Platform.OS === "web") {
+      if (typeof Notification !== "undefined" && Notification.permission === "default") {
+        await Notification.requestPermission();
+      }
+      return;
+    }
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== "granted") await Notifications.requestPermissionsAsync();
+  } catch (e) {
+    console.log("[notification] Permission request failed:", e instanceof Error ? e.message : e);
+  }
+}
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -80,10 +97,53 @@ export async function unregisterPushToken(): Promise<void> {
   }
 }
 
-type NotificationData = { type?: string; orderId?: string };
+/** Shows a native, system-sound alert when a new offer arrives over the live socket. */
+export async function notifyNewDeliveryOffer(payload?: {
+  id?: string;
+  orderId?: string;
+  orderNumber?: string;
+}): Promise<void> {
+  const orderId = payload?.orderId ?? payload?.id;
+  if (orderId && announcedOfferIds.has(orderId)) return;
+  if (orderId) {
+    announcedOfferIds.add(orderId);
+    if (announcedOfferIds.size > 100) {
+      const oldest = announcedOfferIds.values().next().value;
+      if (oldest) announcedOfferIds.delete(oldest);
+    }
+  }
+
+  if (Platform.OS === "web") {
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      const number = payload?.orderNumber;
+      new Notification("New delivery available", {
+        body: number ? `Order ${number} is ready for pickup.` : "A new order is ready for pickup.",
+        tag: orderId ?? "delivery-offer",
+      });
+    }
+    return;
+  }
+
+  const permission = await Notifications.getPermissionsAsync();
+  if (permission.status !== "granted") return;
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: "New delivery available",
+      body: payload?.orderNumber
+        ? `Order ${payload.orderNumber} is ready for pickup.`
+        : "A new order is ready for pickup.",
+      sound: "default",
+      data: { type: "DELIVERY_OFFER", ...(orderId ? { orderId } : {}) },
+      ...(Platform.OS === "android" ? { channelId: "delivery-offer", priority: Notifications.AndroidNotificationPriority.MAX } : {}),
+    },
+    trigger: null,
+  });
+}
+
+type NotificationData = { type?: string; orderId?: string; jobId?: string };
 
 function routeForNotification(data: NotificationData): void {
-  if (data.type === "DELIVERY_OFFER") {
+  if (data.type === "DELIVERY_OFFER" || data.type === "UPCOMING_DELIVERY" || data.type === "SERVICE_JOB_AVAILABLE") {
     router.push("/(tabs)/home");
     return;
   }

@@ -145,6 +145,38 @@ export default function TaskDetailScreen() {
   const awaitingDeliveryOtp = order.status === "ARRIVED";
   const delivered = order.status === "DELIVERED";
   const lost = !next && !awaitingPickupOtp && !awaitingDeliveryOtp && !delivered;
+  const headingToCustomer = ["PICKED_UP", "ON_THE_WAY", "ARRIVED"].includes(order.status);
+  const routeDestination = headingToCustomer
+    ? {
+        label: "CUSTOMER ROUTE",
+        name: address.contactName,
+        latitude: address.latitude,
+        longitude: address.longitude,
+        description: [address.line1, address.building, address.street, address.landmark, address.city, address.state, address.pincode]
+          .filter(Boolean)
+          .join(", "),
+      }
+    : {
+        label: "VENDOR ROUTE",
+        name: order.restaurantName,
+        latitude: order.restaurantLatitude,
+        longitude: order.restaurantLongitude,
+        description: order.restaurantArea,
+      };
+
+  const openRoute = async () => {
+    if (!Number.isFinite(routeDestination.latitude) || !Number.isFinite(routeDestination.longitude)) {
+      setError("Route location is unavailable for this destination.");
+      return;
+    }
+    const destination = `${routeDestination.latitude},${routeDestination.longitude}`;
+    const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving&dir_action=navigate`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      setError("Could not open Maps. Check that a maps app is installed and try again.");
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -162,6 +194,21 @@ export default function TaskDetailScreen() {
           <EmptyState icon="alert" title="This job is no longer yours" copy="It was reassigned or cancelled." />
         ) : (
           <>
+            <View style={styles.routeCard}>
+              <View style={styles.routeIcon}>
+                <Icon name="navigate" size={20} color={colors.primary} />
+              </View>
+              <View style={styles.routeDetails}>
+                <Text style={typography.eyebrow}>{routeDestination.label}</Text>
+                <Text style={typography.h3}>{routeDestination.name}</Text>
+                <Text style={styles.copy} numberOfLines={2}>{routeDestination.description}</Text>
+              </View>
+              <Pressable accessibilityRole="button" style={styles.routeButton} onPress={() => void openRoute()}>
+                <Icon name="navigate" size={18} color={colors.surface} />
+                <Text style={styles.routeButtonText}>Route</Text>
+              </Pressable>
+            </View>
+
             <View style={styles.card}>
               <Text style={typography.eyebrow}>PICKUP</Text>
               <Text style={typography.h3}>{order.restaurantName}</Text>
@@ -185,6 +232,18 @@ export default function TaskDetailScreen() {
               ) : null}
             </View>
 
+            {address && order.instructions?.filter((instruction) => instruction.trim()).length ? (
+              <View style={styles.instructionsCard}>
+                <Icon name="alert" size={19} color={colors.warning} />
+                <View style={styles.instructionsContent}>
+                  <Text style={typography.eyebrow}>DELIVERY INSTRUCTIONS</Text>
+                  {order.instructions.filter((instruction) => instruction.trim()).map((instruction, index) => (
+                    <Text key={`${index}-${instruction}`} style={styles.copy}>{instruction.trim()}</Text>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
             <View style={styles.card}>
               <Text style={typography.eyebrow}>ORDER</Text>
               <Text style={styles.copy}>Customer ETA: {order.liveEtaMinutes ?? order.estimatedDeliveryMinutes} min{typeof order.remainingDistanceKm === "number" ? ` · ${order.remainingDistanceKm.toFixed(1)} km remaining` : ""}</Text>
@@ -204,7 +263,7 @@ export default function TaskDetailScreen() {
                 <TextInput
                   style={styles.otpInput}
                   value={code}
-                  onChangeText={setCode}
+                  onChangeText={(value) => setCode(value.replace(/[^0-9]/g, "").slice(0, 4))}
                   keyboardType="number-pad"
                   maxLength={4}
                   placeholder="0000"
@@ -220,7 +279,7 @@ export default function TaskDetailScreen() {
                 <TextInput
                   style={styles.otpInput}
                   value={code}
-                  onChangeText={setCode}
+                  onChangeText={(value) => setCode(value.replace(/[^0-9]/g, "").slice(0, 4))}
                   keyboardType="number-pad"
                   maxLength={4}
                   placeholder="0000"
@@ -253,8 +312,15 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   copy: { ...typography.body, color: colors.muted },
   card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.lg, gap: 6 },
+  routeCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm, flexDirection: "row", alignItems: "center" },
+  routeIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primaryMuted, alignItems: "center", justifyContent: "center" },
+  routeDetails: { flex: 1, gap: 3 },
+  routeButton: { minHeight: 42, paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.primary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
+  routeButtonText: { ...typography.captionStrong, color: colors.surface },
   callRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
   callText: { ...typography.bodyStrong, color: colors.primary },
+  instructionsCard: { backgroundColor: colors.warningMuted, borderRadius: radius.md, padding: spacing.lg, flexDirection: "row", alignItems: "flex-start", gap: spacing.md },
+  instructionsContent: { flex: 1, gap: 5 },
   otpInput: {
     height: 56,
     borderWidth: 1,
